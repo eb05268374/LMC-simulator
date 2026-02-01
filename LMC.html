@@ -1,0 +1,240 @@
+<html>
+    <head>
+        <title>LMC</title>
+    </head>
+
+    <body style="background-color: #000000;">
+        <h1 style="color: #ffffff; text-align: center;">LMC</h1>
+
+        <div style="text-align: center;">
+            <canvas id="daCanvas" width="500" height="700" style="border:1px solid #000000;"></canvas>
+
+            <h2 style="color: #ffffff; text-align: center;">Code:</h2>
+            <textarea id = "LMC_code" rows = 20></textarea>
+            <br>
+            <button onclick="assemble_into_RAM()">Assemble into RAM</button>
+            <button onclick="execute()">Execute!</button>
+            <button onclick="execute(true)">Step.</button>
+
+            <br><label style="color: #ffffff;" for="inp">Input:</label>
+            <input type="text" id="inp" name="inp">
+        </div>
+
+        <script>
+            // -------------------- Variables   
+
+            let memory = [];
+            let memory_size = 100;
+            let accumlator = 0;
+            let program_counter = 0;
+
+            // -------------------- Background Functions
+
+            function init()
+            {
+                for (i = 0; i < memory_size; i++)
+                {
+                    memory[i] = "000";
+                }
+                render();
+            }
+
+            function render()
+            { // used to draw the ball
+                var ctx = document.getElementById("daCanvas").getContext("2d");
+                
+                // --- clear the screen ---
+                ctx.fillStyle = "white";
+                ctx.fillRect(0, 0, 500, 700);
+
+                // --- draw RAM ---
+                const rows = 10;
+                const columns = 10;
+
+                const offset_x = 5;
+
+                ctx.font = "20px Arial";
+                for (i = 0; i < columns; i++)
+                {
+                    for (j = 0; j < rows; j++)
+                    {
+                        const address = j * columns + i;
+                        if (address < memory_size)
+                        {
+                            ctx.fillStyle = "grey"; // box outline
+                            ctx.fillRect(i*50 + offset_x, j*50 + 20, 40, 30);
+                            ctx.fillStyle = "white"; // box fill
+                            ctx.fillRect(i*50 + 2+ offset_x, j*50 + 22, 36, 26);
+
+                            ctx.fillStyle = "red"; // address colour
+                            if (address < 10) // (if its just 1 digit)
+                            {
+                                ctx.fillText(address, i*50 + 14 + offset_x, j*50 + 20); // address goes above box
+                            }
+                            else
+                            {
+                                ctx.fillText(address, i*50 + 8 + offset_x, j*50 + 20); // address goes above box
+                            }
+                            ctx.fillStyle = "black";
+                            ctx.fillText(memory[address], i*50 + 3 + offset_x, j*50 + 42); // data goes in box
+                        }
+                    }
+                }
+
+                // draw ACC
+                ctx.fillStyle = "black";
+                ctx.fillText("ACC", 10 + offset_x, rows*50 + 42); // acc label
+                ctx.fillText(accumlator, 10 + offset_x, rows*50 + 64); // acc label
+
+                // draw PC
+                ctx.fillText("PC", 100 + offset_x, rows*50 + 42); // pc label
+                ctx.fillText(program_counter, 100 + offset_x, rows*50 + 64); // pc label
+            }
+            
+            init();
+
+            function get_address(line)
+            {
+                var address = line.slice(3); // convert rest of line into the an interger to use as the address
+                address = +address;
+                if (address < memory_size) // if statement to check if the given address is valid (i.e. actually refers to a location in RAM)
+                {
+                    if (address < 10)
+                    {
+                        address = "0" + address.toString()
+                    }
+                    else
+                    {
+                        address = address.toString()
+                    }
+                    return address
+                }
+                else
+                {
+                    console.log("ERROR COMPILING AHHHHHHHHHH")
+                }
+            }
+
+            function assemble_into_RAM()
+            {
+                // no labels yet because im lazy lol
+                data = document.getElementById("LMC_code").value
+                const lines = data.split("\n");
+                for (i = 0; i < lines.length; i++)
+                {
+                    switch (lines[i].slice(0, 3)) // look at the first 3 characters to find what instruction to add to memory
+                    {
+                        case "HLT":
+                            memory[i] = "000";
+                        break;
+                        case "DAT":
+                            var toWrite = "0" + get_address(lines[i]); // 'get_address' here is actually just the data being stored
+                            memory[i] = toWrite;
+                        break;
+                        case "ADD": // add to acc using memory
+                            var toWrite = "1" + get_address(lines[i]);
+                            memory[i] = toWrite;
+                        break;
+                        case "SUB": // subtract from the acc using memory
+                            var toWrite = "2" + get_address(lines[i]);
+                            memory[i] = toWrite;
+                        break;
+                        case "STA": // write to memory
+                            var toWrite = "3" + get_address(lines[i]);
+                            memory[i] = toWrite;
+                        break;
+                        case "LDA": // load from memory
+                            var toWrite = "5" + get_address(lines[i]);
+                            memory[i] = toWrite;
+                        break;
+                        case "BRA": // branch always
+                            var toWrite = "6" + get_address(lines[i]);
+                            memory[i] = toWrite;
+                        break;
+                        case "BRZ": // branch when 0
+                            var toWrite = "7" + get_address(lines[i]);
+                            memory[i] = toWrite;
+                        break;
+                        case "BRP": // branch when positive (or 0)
+                            var toWrite = "8" + get_address(lines[i]);
+                            memory[i] = toWrite;
+                        break;
+                        case "INP": // input
+                            var toWrite = "901";
+                            memory[i] = toWrite;
+                        break;
+                        case "OUT": // output
+                            var toWrite = "902";
+                            memory[i] = toWrite;
+                        break;
+                    }
+                }
+                render();
+            }
+
+            function execute(step=false)
+            {
+                while (true)
+                {
+                    //console.log(accumlator);
+                    const operand = Number(memory[program_counter].slice(1));
+                    const instr = memory[program_counter].slice(0,1);
+                    switch (instr)
+                    {
+                        case "0": // hlt
+                            return;
+                        case "1": // add
+                            accumlator += Number(memory[operand]);
+                        break;
+                        case "2": // sub
+                            accumlator -= Number(memory[operand]);
+                        break;
+                        case "3": // sta
+                            memory[operand] = accumlator.toString().padStart(3, "0");
+                        break;
+                        case "5": // lda
+                            accumlator = Number(memory[operand]);
+                        break;
+                        case "6": // bra
+                            program_counter = operand - 1; // the minus one here is just because iccb to make it not increment the PC on the branches
+                        break;
+                        case "7": // brz
+                            if (accumlator == 0)
+                            {
+                                program_counter = operand - 1;
+                            }
+                        break;
+                        case "8": // brp
+                            if (accumlator >= 0)
+                            {
+                                program_counter = operand - 1;
+                            }
+                        break;
+                        case "9": // out and in
+                            if (operand == 1) // input
+                            {
+                                const inp = document.getElementById("inp").value;
+                                console.log(inp)
+                                return;
+                            }
+                            else
+                            {
+                                console.log(accumlator)
+                                // do output here
+                            }
+                        break;
+                    }
+                    program_counter ++;
+                    render();
+                    
+                    if (step)
+                    {
+                        return;
+                    }
+                }
+            }
+        </script>
+
+    </body>
+
+</html>
