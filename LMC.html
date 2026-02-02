@@ -22,16 +22,23 @@
 
         <script>
             // -------------------- Variables   
-
-            let memory = [];
+			
             let memory_size = 100;
-            let accumlator = 0;
+			let memory = [];
+            let accumulator = 0;
             let program_counter = 0;
+			
+			let labels = {};
 
             // -------------------- Background Functions
 
             function init()
             {
+				// reset globals - useless on first call but useful for if you assemble into RAM a second time
+				memory = [];
+				accumulator = 0;
+				program_counter = 0;
+				labels = {};
                 for (i = 0; i < memory_size; i++)
                 {
                     memory[i] = "000";
@@ -84,7 +91,7 @@
                 // draw ACC
                 ctx.fillStyle = "black";
                 ctx.fillText("ACC", 10 + offset_x, rows*50 + 42); // acc label
-                ctx.fillText(accumlator, 10 + offset_x, rows*50 + 64); // acc label
+                ctx.fillText(accumulator, 10 + offset_x, rows*50 + 64); // acc label
 
                 // draw PC
                 ctx.fillText("PC", 100 + offset_x, rows*50 + 42); // pc label
@@ -93,81 +100,139 @@
             
             init();
 
-            function get_address(line)
+            function get_address(line, offset)
             {
-                var address = line.slice(3); // convert rest of line into the an interger to use as the address
-                address = +address;
-                if (address < memory_size) // if statement to check if the given address is valid (i.e. actually refers to a location in RAM)
-                {
-                    if (address < 10)
-                    {
-                        address = "0" + address.toString()
-                    }
-                    else
-                    {
-                        address = address.toString()
-                    }
-                    return address
-                }
-                else
-                {
-                    console.log("ERROR COMPILING AHHHHHHHHHH")
-                }
-            }
+                var address = line.slice(4 + offset); // cut rest of line after instruction to use as the address
+				if (address in labels)
+				{
+					address = labels[address];
+					return address;
+				}
+				else
+				{
+					address = +address;
+					if (address < memory_size) // if statement to check if the given address is valid (i.e. actually refers to a location in RAM)
+					{
+						if (address < 10)
+						{
+							address = "0" + address.toString();
+						}
+						else
+						{
+							address = address.toString();
+						}
+						return address;
+					}
+					else
+					{
+						console.log("ERROR COMPILING AHHHHHHHHHH")
+					}
+				}
+			}
+			
+			function define_label(i, lable_end, lines)
+			{
+				if (lable_end > 0)
+				{
+					label = lines[i].slice(0, lable_end-1);
+					if (i < 10)
+					{
+						address = "0" + i.toString();
+					}
+					else
+					{
+						address = i.toString()
+					}
+					labels[label] = address; // make the label reference this point in RAM
+				}
+			}
+			
+			function find_labels(lines, i)
+			{
+				instructions = ["HLT", "DAT", "ADD", "SUB", "STA", "LDA", "BRA", "BRZ", "BRP", "INP", "OUT"];
+				const max_search = 20;
+				var offset = 0;
+				const line = lines[i];
+				
+				while (!(instructions.includes(line.slice(offset, offset + 3))) && offset < max_search)
+				{
+					offset++;
+				}
+				if (offset > 0)
+				{
+					define_label(i, offset, lines)
+					console.log("Found label");
+				}
+			}
+			
+			function assembly_switch_case(i, lines, offset = 0)
+			{
+				switch (lines[i].slice(offset, 3 + offset)) // look at the first 3 characters (after the offset) to find what instruction to add to memory
+					{
+						case "HLT":
+							memory[i] = "000";
+						break;
+						case "DAT":
+							var toWrite = lines[i].slice(3 + offset, 6 + offset); // max of 3 digits (not testing if its valid tho lol)
+							memory[i] = toWrite;
+						break;
+						case "ADD": // add to acc using memory
+							var toWrite = "1" + get_address(lines[i], offset);
+							memory[i] = toWrite;
+						break;
+						case "SUB": // subtract from the acc using memory
+							var toWrite = "2" + get_address(lines[i], offset);
+							memory[i] = toWrite;
+						break;
+						case "STA": // write to memory
+							var toWrite = "3" + get_address(lines[i], offset);
+							memory[i] = toWrite;
+						break;
+						case "LDA": // load from memory
+							var toWrite = "5" + get_address(lines[i], offset);
+							memory[i] = toWrite;
+						break;
+						case "BRA": // branch always
+							var toWrite = "6" + get_address(lines[i], offset);
+							memory[i] = toWrite;
+						break;
+						case "BRZ": // branch when 0
+							var toWrite = "7" + get_address(lines[i], offset);
+							memory[i] = toWrite;
+						break;
+						case "BRP": // branch when positive (or 0)
+							var toWrite = "8" + get_address(lines[i], offset);
+							memory[i] = toWrite;
+						break;
+						case "INP": // input
+							var toWrite = "901";
+							memory[i] = toWrite;
+						break;
+						case "OUT": // output
+							var toWrite = "902";
+							memory[i] = toWrite;
+						break;
+						default:
+							assembly_switch_case(i, lines, offset + 1);
+						break;
+					}
+			}
 
             function assemble_into_RAM()
             {
-                // no labels yet because im lazy lol
-                data = document.getElementById("LMC_code").value
+				init()
+                // -no labels yet because im lazy lol- LABLES HAVE BEEN ADDED!!
+                data = document.getElementById("LMC_code").value;
                 const lines = data.split("\n");
-                for (i = 0; i < lines.length; i++)
+				
+				for (i = lines.length - 1; i >= 0; i--) // search for Labels
                 {
-                    switch (lines[i].slice(0, 3)) // look at the first 3 characters to find what instruction to add to memory
-                    {
-                        case "HLT":
-                            memory[i] = "000";
-                        break;
-                        case "DAT":
-                            var toWrite = "0" + get_address(lines[i]); // 'get_address' here is actually just the data being stored
-                            memory[i] = toWrite;
-                        break;
-                        case "ADD": // add to acc using memory
-                            var toWrite = "1" + get_address(lines[i]);
-                            memory[i] = toWrite;
-                        break;
-                        case "SUB": // subtract from the acc using memory
-                            var toWrite = "2" + get_address(lines[i]);
-                            memory[i] = toWrite;
-                        break;
-                        case "STA": // write to memory
-                            var toWrite = "3" + get_address(lines[i]);
-                            memory[i] = toWrite;
-                        break;
-                        case "LDA": // load from memory
-                            var toWrite = "5" + get_address(lines[i]);
-                            memory[i] = toWrite;
-                        break;
-                        case "BRA": // branch always
-                            var toWrite = "6" + get_address(lines[i]);
-                            memory[i] = toWrite;
-                        break;
-                        case "BRZ": // branch when 0
-                            var toWrite = "7" + get_address(lines[i]);
-                            memory[i] = toWrite;
-                        break;
-                        case "BRP": // branch when positive (or 0)
-                            var toWrite = "8" + get_address(lines[i]);
-                            memory[i] = toWrite;
-                        break;
-                        case "INP": // input
-                            var toWrite = "901";
-                            memory[i] = toWrite;
-                        break;
-                        case "OUT": // output
-                            var toWrite = "902";
-                            memory[i] = toWrite;
-                        break;
-                    }
+					find_labels(lines, i);
+                }
+				
+                for (i = lines.length - 1; i >= 0; i--) // write instructions to RAM
+                {
+					assembly_switch_case(i, lines);
                 }
                 render();
             }
@@ -176,7 +241,7 @@
             {
                 while (true)
                 {
-                    //console.log(accumlator);
+                    //console.log(accumulator);
                     const operand = Number(memory[program_counter].slice(1));
                     const instr = memory[program_counter].slice(0,1);
                     switch (instr)
@@ -184,28 +249,28 @@
                         case "0": // hlt
                             return;
                         case "1": // add
-                            accumlator += Number(memory[operand]);
+                            accumulator += Number(memory[operand]);
                         break;
                         case "2": // sub
-                            accumlator -= Number(memory[operand]);
+                            accumulator -= Number(memory[operand]);
                         break;
                         case "3": // sta
-                            memory[operand] = accumlator.toString().padStart(3, "0");
+                            memory[operand] = accumulator.toString().padStart(3, "0");
                         break;
                         case "5": // lda
-                            accumlator = Number(memory[operand]);
+                            accumulator = Number(memory[operand]);
                         break;
                         case "6": // bra
                             program_counter = operand - 1; // the minus one here is just because iccb to make it not increment the PC on the branches
                         break;
                         case "7": // brz
-                            if (accumlator == 0)
+                            if (accumulator == 0)
                             {
                                 program_counter = operand - 1;
                             }
                         break;
                         case "8": // brp
-                            if (accumlator >= 0)
+                            if (accumulator >= 0)
                             {
                                 program_counter = operand - 1;
                             }
@@ -214,13 +279,20 @@
                             if (operand == 1) // input
                             {
                                 const inp = document.getElementById("inp").value;
-                                console.log(inp);
-                                program_counter ++;
-                                return;
+								if (inp === "")
+								{
+									console.log("Waiting for an input.");
+									return;
+								}
+								else
+								{
+									accumulator = Number(inp);
+									document.getElementById("inp").value = "";
+								}
                             }
                             else
                             {
-                                console.log(accumlator);
+                                console.log(accumulator)
                                 // do output here
                             }
                         break;
@@ -237,6 +309,5 @@
         </script>
 
     </body>
-
 
 </html>
